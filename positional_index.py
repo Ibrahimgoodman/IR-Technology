@@ -21,17 +21,19 @@ def index_document(document):
     ]
 
 
+def id_from_path(file_path):
+    """Return the document ID (for example d1) from the path Spark reports."""
+    return file_path.rsplit("/", 1)[-1].removesuffix(".txt")
+
+
 def build_index():
-    # Read files with Python because direct Hadoop file reading caused a
-    # Windows NativeIO error on the project laptop.
     files = sorted(DATASET_FOLDER.glob("d*.txt"), key=lambda file: int(file.stem[1:]))
     if len(files) != 10:
         raise FileNotFoundError(f"Expected 10 text files in {DATASET_FOLDER}, found {len(files)}")
 
-    documents = [
-        (file.stem, file.read_text(encoding="utf-8"))
-        for file in files
-    ]
+    # Spark receives the path of each file. Listing a folder through Hadoop
+    # raises a NativeIO error on Windows without the winutils files.
+    file_paths = ",".join(file.as_posix() for file in files)
 
     # Make Spark's driver and workers use this project's Python 3.13.
     python_executable = sys.executable
@@ -51,8 +53,10 @@ def build_index():
     spark.sparkContext.setLogLevel("ERROR")
 
     try:
-        # Spark tokenizes the documents and groups each word's positions.
-        document_rdd = spark.sparkContext.parallelize(documents)
+        # Spark reads the documents, tokenizes them and groups each word's positions.
+        document_rdd = spark.sparkContext.wholeTextFiles(file_paths).map(
+            lambda item: (id_from_path(item[0]), item[1])
+        )
         word_positions = document_rdd.flatMap(index_document)
         grouped_words = word_positions.groupByKey().collect()
 

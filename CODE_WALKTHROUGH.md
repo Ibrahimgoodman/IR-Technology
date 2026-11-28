@@ -2,14 +2,14 @@
 
 ## 1. `positional_index.py`
 
-1. It reads the ten `.txt` files from `dataset/`.
+1. It finds the ten `.txt` files in `dataset/` and gives their paths to Spark.
 2. `index_document()` splits each document into words and attaches a position to each word. `enumerate(..., start=1)` makes the first word position 1.
-3. Spark's `parallelize()` puts the documents into an RDD.
+3. Spark's `wholeTextFiles()` reads the files into an RDD of (file path, text) pairs, and `map()` turns each path into its document ID.
 4. `flatMap()` applies `index_document()` to every document.
 5. `groupByKey()` groups together all positions belonging to the same word.
 6. The program sorts the result and saves it as JSON and readable text.
 
-Python reads the small local files before Spark processes them. This avoids the Windows Hadoop file-reading error encountered during setup. Spark still performs the indexing transformations.
+Spark reads the files and performs the indexing transformations. It receives the path of each file because listing a folder through Hadoop raises a NativeIO error on Windows without the winutils files.
 
 ## 2. `retrieval.py`
 
