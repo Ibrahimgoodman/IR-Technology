@@ -5,7 +5,6 @@ import threading
 import tkinter as tk
 import traceback
 from tkinter import filedialog, messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 
 import positional_index
 import retrieval
@@ -75,19 +74,28 @@ class RetrievalApp:
         self.mode_changed()
 
     def add_tab(self, title):
-        """Add a read-only text tab and return its text area."""
-        text = ScrolledText(self.tabs, font=TEXT_FONT, wrap="none")
-        text.configure(state="disabled")
-        self.tabs.add(text, text=title)
+        """Add a read-only text tab with both scrollbars and return its text area."""
+        frame = ttk.Frame(self.tabs)
+        text = tk.Text(frame, font=TEXT_FONT, wrap="none")
+        down = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
+        across = ttk.Scrollbar(frame, orient="horizontal", command=text.xview)
+        text.configure(yscrollcommand=down.set, xscrollcommand=across.set, state="disabled")
+        text.grid(row=0, column=0, sticky="nsew")
+        down.grid(row=0, column=1, sticky="ns")
+        across.grid(row=1, column=0, sticky="ew")
+        frame.rowconfigure(0, weight=1)
+        frame.columnconfigure(0, weight=1)
+        self.tabs.add(frame, text=title)
         return text
 
-    def show(self, text, content):
+    def show(self, text, content, select=True):
         """Replace the content of a text tab and bring the tab to the front."""
         text.configure(state="normal")
         text.delete("1.0", "end")
         text.insert("1.0", content)
         text.configure(state="disabled")
-        self.tabs.select(text)
+        if select:
+            self.tabs.select(text.master)
 
     def browse(self):
         folder = filedialog.askdirectory(title="Choose a folder of .txt files",
@@ -105,6 +113,9 @@ class RetrievalApp:
 
     def build(self):
         folder = self.folder.get().strip().strip('"')
+        if not folder:
+            self.status.set("Choose a dataset folder first.")
+            return
         self.build_button.configure(state="disabled")
         self.search_button.configure(state="disabled")
         self.status.set(f"Building the positional index with Spark from {folder} ...")
@@ -132,9 +143,11 @@ class RetrievalApp:
 
         self.build_button.configure(state="normal")
         if result[0] == "failed":
-            self.status.set("Building the index failed.")
-            if self.index is not None:
-                self.search_button.configure(state="normal")
+            # Clear the previous dataset, so nothing on screen belongs to another folder.
+            self.index, self.stats = None, None
+            for text in [self.results_text, self.index_text, self.tables_text]:
+                self.show(text, "", select=False)
+            self.status.set("Building the index failed. Choose another folder.")
             message = "\n".join(str(result[1]).splitlines()[:3])
             messagebox.showerror("Build index", message)
             return
@@ -166,7 +179,7 @@ class RetrievalApp:
         phrase_length = len(words) if mode in ["term", "phrase"] else 0
         retrieval.add_search(lines, title, matches, words, self.stats, phrase_length=phrase_length)
         self.show(self.results_text, "\n".join(lines).lstrip("\n"))
-        self.status.set(f"{title}: {len(matches)} matching document(s).")
+        self.status.set(f"{title.splitlines()[0]}: {len(matches)} matching document(s).")
 
 
 def main():

@@ -9,15 +9,15 @@ This is the simplified version of the Technology IR project. It keeps the requir
 - `retrieval.py`: calculates TF, weighted TF, DF, IDF, TF-IDF, vector lengths, normalized TF-IDF, phrase queries, Boolean queries, similarity scores and rankings.
 - `gui.py`: a window for choosing the dataset folder, building the index with Spark, and running term, phrase, AND and AND NOT searches.
 - `requirements.txt`: PySpark dependency.
-- `outputs/`: created automatically when the programs run.
+- `outputs/`: the files the programs write, from the last run on `dataset/`.
 
 ## Run the project on Windows
 
-Open PowerShell in this folder and activate the existing virtual environment:
+The project needs Python 3.10 or newer and a Java JDK that Spark supports (17, 21 or 25). Open PowerShell in this folder, install PySpark once, and point `JAVA_HOME` at the JDK folder on this machine:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-25"
+python -m pip install -r requirements.txt
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.10.7-hotspot"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
@@ -28,7 +28,7 @@ python positional_index.py
 python retrieval.py
 ```
 
-`positional_index.py` asks for the dataset folder; press Enter to use `dataset`. It indexes every `.txt` file directly inside the folder, whatever their number and names. A folder can also be given on the command line:
+`positional_index.py` asks for the dataset folder; press Enter to use `dataset`. It indexes every `.txt` file directly inside the folder, whatever their number and names, except names starting with `.` or `_`, which Spark treats as hidden. Spark cannot read a path that contains `,` `[` `]` `{` or `}`; the program says so. A folder can also be given on the command line:
 
 ```powershell
 python positional_index.py "D:\path\to\another\folder"
@@ -48,8 +48,6 @@ python gui.py
 
 1. Choose the dataset folder with **Browse...** (it starts on `dataset`) and press **Build index**. Spark builds the positional index; the window shows it in the **Positional index** tab and the TF, DF, IDF, TF-IDF, vector length and normalized TF-IDF tables in the **TF-IDF tables** tab.
 2. Choose the mode (**Term**, **Phrase**, **AND** or **AND NOT**), type the query, and press **Search** or Enter. **AND** and **AND NOT** use both boxes. The **Search results** tab shows the matching documents, the positions, the query weights, the similarity scores and the ranking.
-
-Do not recreate the virtual environment or reinstall PySpark if it is already working.
 
 ## Expected checks
 

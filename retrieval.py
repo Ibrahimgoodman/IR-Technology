@@ -12,6 +12,7 @@ DOCUMENTS_FILE = OUTPUT_FOLDER / "documents.json"
 # The assigned phrase queries of the Technology version. Two other phrases
 # can be given on the command line.
 PHRASES = ["machine learning", "data science"]
+QUOTES = "\"'“”‘’"
 
 
 def load_index():
@@ -127,23 +128,34 @@ def rank_results(matches, query_words, stats):
     return scores, ranking, query_length, weighted_tf, query_tfidf, query_weights
 
 
+def quoted(words):
+    """Quote each word, so punctuation attached to a word stays visible."""
+    return ", ".join(f'"{word}"' for word in words)
+
+
+def column_width(names, minimum):
+    """Return a column width that fits the longest name with two spaces to spare."""
+    return max(minimum, max((len(name) for name in names), default=0) + 2)
+
+
 def add_matrix(lines, title, matrix, terms, documents):
     """Add one calculation matrix to the report."""
-    width = max(10, max(len(doc) for doc in documents) + 2)
+    term_width = column_width(terms, 16)
+    width = column_width(documents, 10)
     lines.append("\n" + title)
-    lines.append(f"{'Term':<16}" + "".join(f"{doc:>{width}}" for doc in documents))
+    lines.append(f"{'Term':<{term_width}}" + "".join(f"{doc:>{width}}" for doc in documents))
 
     for term in terms:
         values = "".join(f"{matrix[term][doc]:>{width}.4f}" for doc in documents)
-        lines.append(f"{term:<16}{values}")
+        lines.append(f"{term:<{term_width}}{values}")
 
 
 def add_search(lines, title, matches, query_words, stats, phrase_length=0):
     """Add matches, query weights, similarity scores and ranking to the report."""
     lines.append("\n" + title)
-    missing = [word for word in query_words if word not in stats["idf"]]
+    missing = [word for word in dict.fromkeys(query_words) if word not in stats["idf"]]
     if missing:
-        lines.append(f"Not in the dataset: {', '.join(missing)}. No document matches.")
+        lines.append(f"Not in the dataset: {quoted(missing)}. No document matches.")
         lines.append("Ranking: No matches")
         return
 
@@ -151,30 +163,35 @@ def add_search(lines, title, matches, query_words, stats, phrase_length=0):
         matches, query_words, stats
     )
 
+    doc_width = column_width(matches, 12)
     if phrase_length == 1:
-        lines.append("Document    Positions")
+        lines.append(f"{'Document':<{doc_width}}Positions")
         for doc, positions in matches.items():
-            lines.append(f"{doc:<12}{', '.join(map(str, positions))}")
+            lines.append(f"{doc:<{doc_width}}{', '.join(map(str, positions))}")
     elif phrase_length:
-        lines.append("Document    Starting positions    Phrase token ranges")
+        all_starts = {doc: ", ".join(map(str, positions)) for doc, positions in matches.items()}
+        starts_width = column_width(all_starts.values(), 24)
+        lines.append(f"{'Document':<{doc_width}}{'Starting positions':<{starts_width}}Phrase token ranges")
         for doc, positions in matches.items():
-            starts = ", ".join(map(str, positions))
             ranges = ", ".join(f"{p}-{p + phrase_length - 1}" for p in positions)
-            lines.append(f"{doc:<12}{starts:<24}{ranges}")
+            lines.append(f"{doc:<{doc_width}}{all_starts[doc]:<{starts_width}}{ranges}")
         if not matches:
             lines.append("No matching documents")
 
+    unique_words = list(dict.fromkeys(query_words))
+    word_width = column_width(unique_words, 16)
     lines.append(f"Query vector length = {length:.6f}")
-    lines.append("Query term       Weighted TF    Query TF-IDF    Normalized weight")
-    for word in query_words:
+    lines.append(f"{'Query term':<{word_width}} Weighted TF    Query TF-IDF    Normalized weight")
+    for word in unique_words:
         lines.append(
-            f"{word:<16}{weighted[word]:>12.4f}"
+            f"{word:<{word_width}}{weighted[word]:>12.4f}"
             f"{tfidf[word]:>16.4f}{normalized[word]:>19.4f}"
         )
 
-    lines.append("Matched document    Similarity")
+    match_width = column_width(matches, 20)
+    lines.append(f"{'Matched document':<{match_width}}Similarity")
     for doc in matches:
-        lines.append(f"{doc:<20}{scores[doc]:.4f}")
+        lines.append(f"{doc:<{match_width}}{scores[doc]:.4f}")
     lines.append("Ranking: " + (" > ".join(ranking) if ranking else "No matches"))
 
 
@@ -186,16 +203,18 @@ def add_tables(lines, stats):
     add_matrix(lines, "Raw TF Matrix", stats["tf"], terms, documents)
     add_matrix(lines, "Weighted TF Matrix: 1 + log10(TF)", stats["weighted_tf"], terms, documents)
 
+    term_width = column_width(terms, 16)
     lines.append("\nDF and IDF")
-    lines.append(f"{'Term':<16}{'DF':>8}{'IDF':>12}")
+    lines.append(f"{'Term':<{term_width}}{'DF':>8}{'IDF':>12}")
     for term in terms:
-        lines.append(f"{term:<16}{stats['df'][term]:>8}{stats['idf'][term]:>12.4f}")
+        lines.append(f"{term:<{term_width}}{stats['df'][term]:>8}{stats['idf'][term]:>12.4f}")
 
     add_matrix(lines, "TF-IDF Matrix", stats["tfidf"], terms, documents)
 
+    doc_width = column_width(documents, 12)
     lines.append("\nDocument Vector Lengths")
     for doc in documents:
-        lines.append(f"{doc:<12}{stats['lengths'][doc]:.4f}")
+        lines.append(f"{doc:<{doc_width}}{stats['lengths'][doc]:.4f}")
 
     add_matrix(lines, "Normalized TF-IDF Matrix", stats["normalized"], terms, documents)
 
@@ -257,8 +276,9 @@ def run_query(index, stats, mode, first, second=""):
     if mode in ["term", "phrase"]:
         second = ""
 
-    first = first.lower().strip()
-    second = second.lower().strip()
+    # Quotes around a query, as the requirements write phrases, are not part of it.
+    first = first.lower().strip().strip(QUOTES).strip()
+    second = second.lower().strip().strip(QUOTES).strip()
     first_words, second_words = first.split(), second.split()
 
     if mode == "term" and len(first_words) != 1:
@@ -268,24 +288,41 @@ def run_query(index, stats, mode, first, second=""):
     if mode in ["and", "and not"] and (not first_words or not second_words):
         raise ValueError("Both searches are required.")
 
-    words = first_words + second_words
-    if any(word not in stats["idf"] for word in words):
-        raise ValueError("A word is not in the dataset.")
+    # A word that is not in the dataset matches no document. For AND NOT, an
+    # unknown word on the second side only means nothing is removed.
+    must_exist = first_words if mode == "and not" else first_words + second_words
+    missing = [word for word in dict.fromkeys(must_exist) if word not in stats["idf"]]
+    if missing:
+        raise ValueError(f"Not in the dataset: {quoted(missing)}. No document matches.")
 
     if mode in ["term", "phrase"]:
         return "Search: " + first, find_phrase(index, first), first_words
 
-    first_docs = set(find_phrase(index, first))
-    second_docs = set(find_phrase(index, second))
+    first_matches = find_phrase(index, first)
+    second_matches = find_phrase(index, second)
+    first_docs, second_docs = set(first_matches), set(second_matches)
+    sides = (
+        f"\n{first}: {', '.join(first_matches) or 'no documents'}"
+        f"\n{second}: {', '.join(second_matches) or 'no documents'}"
+    )
     if mode == "and":
         matches = in_document_order(first_docs & second_docs, stats["documents"])
-        return "Boolean AND", matches, words
+        return f"Boolean AND: {first} AND {second}{sides}", matches, first_words + second_words
     matches = in_document_order(first_docs - second_docs, stats["documents"])
-    return "Boolean AND NOT", matches, first_words
+    return f"Boolean AND NOT: {first} AND NOT {second}{sides}", matches, first_words
 
 
 def search_menu(index, stats):
     """Simple menu for term, phrase, AND and AND NOT searches."""
+    try:
+        menu_loop(index, stats)
+    except EOFError:
+        # The input ended (Ctrl+Z, or piped input ran out): leave the menu.
+        print()
+
+
+def menu_loop(index, stats):
+    """Ask for queries and show their results until the user chooses Exit."""
     modes = {"1": "term", "2": "phrase", "3": "and", "4": "and not"}
     while True:
         print("\nINFORMATION RETRIEVAL MENU")
@@ -327,9 +364,10 @@ def choose_phrases():
 
 
 def main():
-    # Print UTF-8 so document names and words in any language can be shown,
-    # also when the output goes to a file.
-    sys.stdout.reconfigure(encoding="utf-8")
+    # Read and print UTF-8 so document names, words and quotes in any language
+    # work, also when the input or output is a file or a pipe.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     phrases = choose_phrases()
     index, documents = load_index()
     stats = calculate_statistics(index, documents)
