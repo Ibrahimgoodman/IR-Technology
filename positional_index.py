@@ -11,6 +11,11 @@ OUTPUT_FOLDER = PROJECT_FOLDER / "outputs"
 DOCUMENT_IDS = [f"d{i}" for i in range(1, 11)]
 
 
+def id_from_path(file_path):
+    """Get the document ID (for example, d1) from a file path."""
+    return file_path.rsplit("/", 1)[-1].removesuffix(".txt")
+
+
 def index_document(document):
     """Turn one document into (word, (document ID, position)) pairs."""
     document_id, text = document
@@ -22,18 +27,12 @@ def index_document(document):
 
 
 def build_index():
-    # Read files with Python because direct Hadoop file reading caused a
-    # Windows NativeIO error on the project laptop.
+    # Find the ten text files and pass their paths to Spark.
     files = sorted(DATASET_FOLDER.glob("d*.txt"), key=lambda file: int(file.stem[1:]))
     if len(files) != 10:
         raise FileNotFoundError(f"Expected 10 text files in {DATASET_FOLDER}, found {len(files)}")
 
-    documents = [
-        (file.stem, file.read_text(encoding="utf-8"))
-        for file in files
-    ]
-
-    # Make Spark's driver and workers use this project's Python 3.13.
+    # Make Spark's driver and workers use this project's Python executable.
     python_executable = sys.executable
     os.environ["PYSPARK_PYTHON"] = python_executable
     os.environ["PYSPARK_DRIVER_PYTHON"] = python_executable
@@ -51,8 +50,11 @@ def build_index():
     spark.sparkContext.setLogLevel("ERROR")
 
     try:
-        # Spark tokenizes the documents and groups each word's positions.
-        document_rdd = spark.sparkContext.parallelize(documents)
+        # Spark reads each file, then processes its words and positions.
+        file_paths = ",".join(file.as_posix() for file in files)
+        document_rdd = spark.sparkContext.wholeTextFiles(file_paths).map(
+            lambda item: (id_from_path(item[0]), item[1])
+        )
         word_positions = document_rdd.flatMap(index_document)
         grouped_words = word_positions.groupByKey().collect()
 
