@@ -7,6 +7,7 @@ This is the simplified version of the Technology IR project. It keeps the requir
 - `dataset/`: the ten assigned text documents.
 - `positional_index.py`: uses Apache Spark to build the positional index.
 - `retrieval.py`: calculates TF, weighted TF, DF, IDF, TF-IDF, vector lengths, normalized TF-IDF, phrase queries, Boolean queries, similarity scores and rankings.
+- `gui.py`: a window for choosing the dataset folder, building the index with Spark, and running term, phrase, AND and AND NOT searches.
 - `requirements.txt`: PySpark dependency.
 - `outputs/`: created automatically when the programs run.
 
@@ -38,6 +39,15 @@ python positional_index.py "D:\path\to\another\folder"
 ```powershell
 python retrieval.py "patient care" "medical research"
 ```
+
+## Run the graphical interface
+
+```powershell
+python gui.py
+```
+
+1. Choose the dataset folder with **Browse...** (it starts on `dataset`) and press **Build index**. Spark builds the positional index; the window shows it in the **Positional index** tab and the TF, DF, IDF, TF-IDF, vector length and normalized TF-IDF tables in the **TF-IDF tables** tab.
+2. Choose the mode (**Term**, **Phrase**, **AND** or **AND NOT**), type the query, and press **Search** or Enter. **AND** and **AND NOT** use both boxes. The **Search results** tab shows the matching documents, the positions, the query weights, the similarity scores and the ranking.
 
 Do not recreate the virtual environment or reinstall PySpark if it is already working.
 

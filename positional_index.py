@@ -71,6 +71,9 @@ def build_index(folder):
         .master("local[*]")
         .config("spark.pyspark.python", python_executable)
         .config("spark.pyspark.driver.python", python_executable)
+        # Spark's Python workers import this file to run index_document() and
+        # id_from_path() when another program, such as gui.py, calls build_index().
+        .config("spark.executorEnv.PYTHONPATH", str(PROJECT_FOLDER.resolve()))
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("ERROR")
@@ -102,6 +105,22 @@ def build_index(folder):
         spark.stop()
 
 
+def format_index(documents, index):
+    """Return the positional index as readable text lines."""
+    lines = [
+        "POSITIONAL INDEX",
+        f"Documents ({len(documents)}): {', '.join(documents)}",
+        "Positions start at 1.",
+        "",
+    ]
+    for word, postings in index.items():
+        details = []
+        for document_id, positions in postings.items():
+            details.append(f"{document_id}: {', '.join(map(str, positions))}")
+        lines.append(f"{word:<16}" + "; ".join(details))
+    return lines
+
+
 def choose_folder():
     """Return the dataset folder given on the command line, or ask for one."""
     if len(sys.argv) > 1:
@@ -131,18 +150,7 @@ def main():
         json.dump(documents, file, indent=2)
 
     # Also save a readable text version for the report/screenshots.
-    lines = [
-        "POSITIONAL INDEX",
-        f"Documents ({len(documents)}): {', '.join(documents)}",
-        "Positions start at 1.",
-        "",
-    ]
-    for word, postings in index.items():
-        details = []
-        for document_id, positions in postings.items():
-            details.append(f"{document_id}: {', '.join(map(str, positions))}")
-        lines.append(f"{word:<16}" + "; ".join(details))
-
+    lines = format_index(documents, index)
     text_file = OUTPUT_FOLDER / "positional_index.txt"
     text_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

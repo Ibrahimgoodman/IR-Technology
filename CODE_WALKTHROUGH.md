@@ -9,7 +9,7 @@
 5. `groupByKey()` groups together all positions belonging to the same word.
 6. The program sorts the result and saves it as JSON and readable text, and saves the document IDs in order in `documents.json`.
 
-Spark reads the files and performs the indexing transformations. It receives the path of each file because listing a folder through Hadoop raises a NativeIO error on Windows without the winutils files.
+Spark reads the files and performs the indexing transformations. It receives the path of each file because listing a folder through Hadoop raises a NativeIO error on Windows without the winutils files. The setting `spark.executorEnv.PYTHONPATH` lets Spark's Python workers import this file, which they need when another program, such as `gui.py`, calls `build_index()`.
 
 ## 2. `retrieval.py`
 
@@ -20,6 +20,13 @@ Spark reads the files and performs the indexing transformations. It receives the
 5. The AND query uses the intersection of the two phrase result sets.
 6. The AND NOT query keeps documents matching the first phrase and removes documents matching the second.
 7. The program prints and saves the calculation tables, matches, scores and rankings. The report uses the two assigned Technology phrases, or two phrases given on the command line.
+8. `run_query()` checks and runs one term, phrase, AND or AND NOT query. The menu and the graphical interface both use it.
+
+## 3. `gui.py`
+
+1. The window has a dataset folder box with **Browse...** and **Build index**, a mode list, two query boxes, and three tabs: search results, positional index and TF-IDF tables.
+2. **Build index** runs `positional_index.build_index()` in a background thread, so the window keeps responding while Spark works, then `retrieval.calculate_statistics()`.
+3. **Search** runs `retrieval.run_query()` and shows the result with `retrieval.add_search()`, the same text the report uses.
 
 ## Formulas to explain
 

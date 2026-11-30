@@ -151,7 +151,11 @@ def add_search(lines, title, matches, query_words, stats, phrase_length=0):
         matches, query_words, stats
     )
 
-    if phrase_length:
+    if phrase_length == 1:
+        lines.append("Document    Positions")
+        for doc, positions in matches.items():
+            lines.append(f"{doc:<12}{', '.join(map(str, positions))}")
+    elif phrase_length:
         lines.append("Document    Starting positions    Phrase token ranges")
         for doc, positions in matches.items():
             starts = ", ".join(map(str, positions))
@@ -174,13 +178,9 @@ def add_search(lines, title, matches, query_words, stats, phrase_length=0):
     lines.append("Ranking: " + (" > ".join(ranking) if ranking else "No matches"))
 
 
-def build_report(index, stats, phrases):
-    """Prepare the required matrices and the phrase and Boolean query results."""
+def add_tables(lines, stats):
+    """Add the TF, DF, IDF, TF-IDF, vector length and normalized TF-IDF tables."""
     documents = stats["documents"]
-    lines = [
-        "INFORMATION RETRIEVAL RESULTS",
-        f"N = {len(documents)}; logarithms use base 10.",
-    ]
     terms = stats["terms"]
 
     add_matrix(lines, "Raw TF Matrix", stats["tf"], terms, documents)
@@ -198,6 +198,16 @@ def build_report(index, stats, phrases):
         lines.append(f"{doc:<12}{stats['lengths'][doc]:.4f}")
 
     add_matrix(lines, "Normalized TF-IDF Matrix", stats["normalized"], terms, documents)
+
+
+def build_report(index, stats, phrases):
+    """Prepare the required matrices and the phrase and Boolean query results."""
+    documents = stats["documents"]
+    lines = [
+        "INFORMATION RETRIEVAL RESULTS",
+        f"N = {len(documents)}; logarithms use base 10.",
+    ]
+    add_tables(lines, stats)
     lines.append("\nPHRASE AND BOOLEAN QUERIES")
 
     first_phrase, second_phrase = phrases
@@ -234,8 +244,49 @@ def show_user_search(title, matches, query_words, stats):
     print("Ranking: " + " > ".join(ranking))
 
 
+def run_query(index, stats, mode, first, second=""):
+    """Run a "term", "phrase", "and" or "and not" query.
+
+    Returns the title, the matching documents and the words used for ranking.
+    For a term or phrase the matching documents come with their starting
+    positions. Raises ValueError with a message for the user when the query
+    cannot run.
+    """
+    if mode not in ["term", "phrase", "and", "and not"]:
+        raise ValueError(f"Unknown query type: {mode}")
+    if mode in ["term", "phrase"]:
+        second = ""
+
+    first = first.lower().strip()
+    second = second.lower().strip()
+    first_words, second_words = first.split(), second.split()
+
+    if mode == "term" and len(first_words) != 1:
+        raise ValueError("Please enter one word.")
+    if mode == "phrase" and not first_words:
+        raise ValueError("Enter a phrase.")
+    if mode in ["and", "and not"] and (not first_words or not second_words):
+        raise ValueError("Both searches are required.")
+
+    words = first_words + second_words
+    if any(word not in stats["idf"] for word in words):
+        raise ValueError("A word is not in the dataset.")
+
+    if mode in ["term", "phrase"]:
+        return "Search: " + first, find_phrase(index, first), first_words
+
+    first_docs = set(find_phrase(index, first))
+    second_docs = set(find_phrase(index, second))
+    if mode == "and":
+        matches = in_document_order(first_docs & second_docs, stats["documents"])
+        return "Boolean AND", matches, words
+    matches = in_document_order(first_docs - second_docs, stats["documents"])
+    return "Boolean AND NOT", matches, first_words
+
+
 def search_menu(index, stats):
     """Simple menu for term, phrase, AND and AND NOT searches."""
+    modes = {"1": "term", "2": "phrase", "3": "and", "4": "and not"}
     while True:
         print("\nINFORMATION RETRIEVAL MENU")
         print("1. Search for a term")
@@ -247,42 +298,23 @@ def search_menu(index, stats):
 
         if choice == "5":
             break
+        if choice not in modes:
+            print("Choose a number from 1 to 5.")
+            continue
 
         if choice in ["1", "2"]:
-            query = input("Enter your search: ").lower().strip()
-            words = query.split()
-            if not words or (choice == "1" and len(words) != 1):
-                print("Please enter one word." if choice == "1" else "Enter a phrase.")
-                continue
-            if any(word not in stats["idf"] for word in words):
-                print("A word is not in the dataset.")
-                continue
-            matches = find_phrase(index, query)
-            show_user_search("Search: " + query, matches, words, stats)
-
-        elif choice in ["3", "4"]:
-            first = input("Enter the first term or phrase: ").lower().strip()
-            second = input("Enter the second term or phrase: ").lower().strip()
-            first_words, second_words = first.split(), second.split()
-            words = first_words + second_words
-            if not first_words or not second_words:
-                print("Both searches are required.")
-                continue
-            if any(word not in stats["idf"] for word in words):
-                print("A word is not in the dataset.")
-                continue
-
-            first_docs = set(find_phrase(index, first))
-            second_docs = set(find_phrase(index, second))
-            if choice == "3":
-                matches = in_document_order(first_docs & second_docs, stats["documents"])
-                show_user_search("Boolean AND", matches, words, stats)
-            else:
-                matches = in_document_order(first_docs - second_docs, stats["documents"])
-                show_user_search("Boolean AND NOT", matches, first_words, stats)
-
+            first = input("Enter your search: ")
+            second = ""
         else:
-            print("Choose a number from 1 to 5.")
+            first = input("Enter the first term or phrase: ")
+            second = input("Enter the second term or phrase: ")
+
+        try:
+            title, matches, words = run_query(index, stats, modes[choice], first, second)
+        except ValueError as error:
+            print(error)
+            continue
+        show_user_search(title, matches, words, stats)
 
 
 def choose_phrases():
