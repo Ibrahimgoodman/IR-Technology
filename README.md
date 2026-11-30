@@ -27,6 +27,18 @@ python positional_index.py
 python retrieval.py
 ```
 
+`positional_index.py` asks for the dataset folder; press Enter to use `dataset`. It indexes every `.txt` file directly inside the folder, whatever their number and names. A folder can also be given on the command line:
+
+```powershell
+python positional_index.py "D:\path\to\another\folder"
+```
+
+`retrieval.py` reports the two assigned phrases. Two other phrases can be given on the command line:
+
+```powershell
+python retrieval.py "patient care" "medical research"
+```
+
 Do not recreate the virtual environment or reinstall PySpark if it is already working.
 
 ## Expected checks
@@ -41,7 +53,7 @@ Do not recreate the virtual environment or reinstall PySpark if it is already wo
 
 - TF = number of occurrences of a term in a document.
 - DF = number of documents containing the term.
-- IDF = `log10(10 / DF)`.
+- IDF = `log10(N / DF)`, where N is the number of documents (10 here).
 - Weighted TF = `1 + log10(TF)` when TF is nonzero; otherwise 0.
 - TF-IDF = Weighted TF multiplied by IDF.
 - Document vector length = square root of the sum of squared TF-IDF values.

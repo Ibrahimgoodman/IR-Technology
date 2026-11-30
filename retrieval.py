@@ -2,22 +2,33 @@
 
 import json
 import math
+import sys
 from pathlib import Path
 
 FOLDER = Path(__file__).parent
 OUTPUT_FOLDER = FOLDER / "outputs"
 INDEX_FILE = OUTPUT_FOLDER / "positional_index.json"
-DOCUMENTS = [f"d{i}" for i in range(1, 11)]
+DOCUMENTS_FILE = OUTPUT_FOLDER / "documents.json"
+# The assigned phrase queries of the Technology version. Two other phrases
+# can be given on the command line.
 PHRASES = ["machine learning", "data science"]
 
 
 def load_index():
-    """Load the positional index created by positional_index.py."""
+    """Load the positional index and the document IDs created by positional_index.py."""
     with INDEX_FILE.open("r", encoding="utf-8") as file:
-        return json.load(file)
+        index = json.load(file)
+    with DOCUMENTS_FILE.open("r", encoding="utf-8") as file:
+        documents = json.load(file)
+    return index, documents
 
 
-def calculate_statistics(index):
+def in_document_order(docs, documents):
+    """Return the given document IDs in the order of the dataset."""
+    return [doc for doc in documents if doc in docs]
+
+
+def calculate_statistics(index, documents):
     """Calculate TF, weighted TF, DF, IDF, TF-IDF and normalized TF-IDF."""
     terms = sorted(index)
     tf, weighted_tf, df, idf, tfidf = {}, {}, {}, {}, {}
@@ -27,20 +38,20 @@ def calculate_statistics(index):
         weighted_tf[term] = {}
         tfidf[term] = {}
 
-        for doc in DOCUMENTS:
+        for doc in documents:
             count = len(index[term].get(doc, []))
             tf[term][doc] = count
             weighted_tf[term][doc] = 1 + math.log10(count) if count else 0
 
-        df[term] = sum(tf[term][doc] > 0 for doc in DOCUMENTS)
-        idf[term] = math.log10(len(DOCUMENTS) / df[term])
+        df[term] = sum(tf[term][doc] > 0 for doc in documents)
+        idf[term] = math.log10(len(documents) / df[term])
 
-        for doc in DOCUMENTS:
+        for doc in documents:
             tfidf[term][doc] = weighted_tf[term][doc] * idf[term]
 
     # Calculate the length of each document's TF-IDF vector.
     lengths = {}
-    for doc in DOCUMENTS:
+    for doc in documents:
         total = sum(tfidf[term][doc] ** 2 for term in terms)
         lengths[doc] = math.sqrt(total)
 
@@ -48,11 +59,12 @@ def calculate_statistics(index):
     normalized = {}
     for term in terms:
         normalized[term] = {}
-        for doc in DOCUMENTS:
+        for doc in documents:
             length = lengths[doc]
             normalized[term][doc] = tfidf[term][doc] / length if length else 0
 
     return {
+        "documents": documents,
         "terms": terms,
         "tf": tf,
         "weighted_tf": weighted_tf,
@@ -72,8 +84,8 @@ def find_phrase(index, phrase):
     if not words:
         return matches
 
-    for doc in DOCUMENTS:
-        starts = index.get(words[0], {}).get(doc, [])
+    # Only documents that contain the first word can contain the phrase.
+    for doc, starts in index.get(words[0], {}).items():
         for start in starts:
             # Each next word must be exactly one position after the previous word.
             if all(
@@ -115,22 +127,29 @@ def rank_results(matches, query_words, stats):
     return scores, ranking, query_length, weighted_tf, query_tfidf, query_weights
 
 
-def add_matrix(lines, title, matrix, terms):
+def add_matrix(lines, title, matrix, terms, documents):
     """Add one calculation matrix to the report."""
+    width = max(10, max(len(doc) for doc in documents) + 2)
     lines.append("\n" + title)
-    lines.append(f"{'Term':<16}" + "".join(f"{doc:>10}" for doc in DOCUMENTS))
+    lines.append(f"{'Term':<16}" + "".join(f"{doc:>{width}}" for doc in documents))
 
     for term in terms:
-        values = "".join(f"{matrix[term][doc]:>10.4f}" for doc in DOCUMENTS)
+        values = "".join(f"{matrix[term][doc]:>{width}.4f}" for doc in documents)
         lines.append(f"{term:<16}{values}")
 
 
 def add_search(lines, title, matches, query_words, stats, phrase_length=0):
     """Add matches, query weights, similarity scores and ranking to the report."""
+    lines.append("\n" + title)
+    missing = [word for word in query_words if word not in stats["idf"]]
+    if missing:
+        lines.append(f"Not in the dataset: {', '.join(missing)}. No document matches.")
+        lines.append("Ranking: No matches")
+        return
+
     scores, ranking, length, weighted, tfidf, normalized = rank_results(
         matches, query_words, stats
     )
-    lines.append("\n" + title)
 
     if phrase_length:
         lines.append("Document    Starting positions    Phrase token ranges")
@@ -155,43 +174,48 @@ def add_search(lines, title, matches, query_words, stats, phrase_length=0):
     lines.append("Ranking: " + (" > ".join(ranking) if ranking else "No matches"))
 
 
-def build_report(index, stats):
-    """Prepare the required matrices and the four assigned query results."""
-    lines = ["TECHNOLOGY - INFORMATION RETRIEVAL RESULTS", "N = 10; logarithms use base 10."]
+def build_report(index, stats, phrases):
+    """Prepare the required matrices and the phrase and Boolean query results."""
+    documents = stats["documents"]
+    lines = [
+        "INFORMATION RETRIEVAL RESULTS",
+        f"N = {len(documents)}; logarithms use base 10.",
+    ]
     terms = stats["terms"]
 
-    add_matrix(lines, "Raw TF Matrix", stats["tf"], terms)
-    add_matrix(lines, "Weighted TF Matrix: 1 + log10(TF)", stats["weighted_tf"], terms)
+    add_matrix(lines, "Raw TF Matrix", stats["tf"], terms, documents)
+    add_matrix(lines, "Weighted TF Matrix: 1 + log10(TF)", stats["weighted_tf"], terms, documents)
 
     lines.append("\nDF and IDF")
     lines.append(f"{'Term':<16}{'DF':>8}{'IDF':>12}")
     for term in terms:
         lines.append(f"{term:<16}{stats['df'][term]:>8}{stats['idf'][term]:>12.4f}")
 
-    add_matrix(lines, "TF-IDF Matrix", stats["tfidf"], terms)
+    add_matrix(lines, "TF-IDF Matrix", stats["tfidf"], terms, documents)
 
     lines.append("\nDocument Vector Lengths")
-    for doc in DOCUMENTS:
+    for doc in documents:
         lines.append(f"{doc:<12}{stats['lengths'][doc]:.4f}")
 
-    add_matrix(lines, "Normalized TF-IDF Matrix", stats["normalized"], terms)
+    add_matrix(lines, "Normalized TF-IDF Matrix", stats["normalized"], terms, documents)
     lines.append("\nPHRASE AND BOOLEAN QUERIES")
 
-    first = find_phrase(index, PHRASES[0])
-    second = find_phrase(index, PHRASES[1])
+    first_phrase, second_phrase = phrases
+    first = find_phrase(index, first_phrase)
+    second = find_phrase(index, second_phrase)
 
-    add_search(lines, f'Phrase: "{PHRASES[0]}"', first,
-               PHRASES[0].split(), stats, phrase_length=2)
-    add_search(lines, f'Phrase: "{PHRASES[1]}"', second,
-               PHRASES[1].split(), stats, phrase_length=2)
+    add_search(lines, f'Phrase: "{first_phrase}"', first,
+               first_phrase.split(), stats, phrase_length=len(first_phrase.split()))
+    add_search(lines, f'Phrase: "{second_phrase}"', second,
+               second_phrase.split(), stats, phrase_length=len(second_phrase.split()))
 
-    both = sorted(set(first) & set(second), key=lambda doc: int(doc[1:]))
-    only_first = sorted(set(first) - set(second), key=lambda doc: int(doc[1:]))
+    both = in_document_order(set(first) & set(second), documents)
+    only_first = in_document_order(set(first) - set(second), documents)
 
-    add_search(lines, "Boolean AND: machine learning AND data science",
-               both, PHRASES[0].split() + PHRASES[1].split(), stats)
-    add_search(lines, "Boolean AND NOT: machine learning AND NOT data science",
-               only_first, PHRASES[0].split(), stats)
+    add_search(lines, f"Boolean AND: {first_phrase} AND {second_phrase}",
+               both, first_phrase.split() + second_phrase.split(), stats)
+    add_search(lines, f"Boolean AND NOT: {first_phrase} AND NOT {second_phrase}",
+               only_first, first_phrase.split(), stats)
 
     return "\n".join(lines) + "\n"
 
@@ -251,20 +275,33 @@ def search_menu(index, stats):
             first_docs = set(find_phrase(index, first))
             second_docs = set(find_phrase(index, second))
             if choice == "3":
-                matches = sorted(first_docs & second_docs, key=lambda doc: int(doc[1:]))
+                matches = in_document_order(first_docs & second_docs, stats["documents"])
                 show_user_search("Boolean AND", matches, words, stats)
             else:
-                matches = sorted(first_docs - second_docs, key=lambda doc: int(doc[1:]))
+                matches = in_document_order(first_docs - second_docs, stats["documents"])
                 show_user_search("Boolean AND NOT", matches, first_words, stats)
 
         else:
             print("Choose a number from 1 to 5.")
 
 
+def choose_phrases():
+    """Return the two report phrases given on the command line, or the assigned ones."""
+    if len(sys.argv) == 1:
+        return PHRASES
+    if len(sys.argv) == 3:
+        return [sys.argv[1].lower().strip(), sys.argv[2].lower().strip()]
+    raise SystemExit('Give two phrases, for example: python retrieval.py "machine learning" "data science"')
+
+
 def main():
-    index = load_index()
-    stats = calculate_statistics(index)
-    report = build_report(index, stats)
+    # Print UTF-8 so document names and words in any language can be shown,
+    # also when the output goes to a file.
+    sys.stdout.reconfigure(encoding="utf-8")
+    phrases = choose_phrases()
+    index, documents = load_index()
+    stats = calculate_statistics(index, documents)
+    report = build_report(index, stats, phrases)
 
     print(report)
     OUTPUT_FOLDER.mkdir(exist_ok=True)

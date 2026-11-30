@@ -1,4 +1,5 @@
-TECHNOLOGY - POSITIONAL INDEX
+POSITIONAL INDEX
+Documents (10): d1, d2, d3, d4, d5, d6, d7, d8, d9, d10
 Positions start at 1.
 
 analysis        d3: 5
