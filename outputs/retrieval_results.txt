@@ -1,4 +1,4 @@
-TECHNOLOGY - INFORMATION RETRIEVAL RESULTS
+INFORMATION RETRIEVAL RESULTS
 N = 10; logarithms use base 10.
 
 Raw TF Matrix
@@ -166,7 +166,7 @@ uses                0.0000    0.0000    0.0000    0.0000    0.0000    0.0000    
 PHRASE AND BOOLEAN QUERIES
 
 Phrase: "machine learning"
-Document    Starting positions    Phrase token ranges
+Document    Starting positions      Phrase token ranges
 d1          1                       1-2
 d2          1                       1-2
 d5          1, 9                    1-2, 9-10
@@ -185,7 +185,7 @@ d10                 0.3072
 Ranking: d1 > d5 > d10 > d2 > d7
 
 Phrase: "data science"
-Document    Starting positions    Phrase token ranges
+Document    Starting positions      Phrase token ranges
 d3          1                       1-2
 d5          6                       6-7
 d8          1                       1-2
