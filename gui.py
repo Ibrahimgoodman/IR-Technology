@@ -1,5 +1,3 @@
-"""Graphical interface: import a dataset folder, build the positional index with Spark, and search it."""
-
 import queue
 import threading
 import tkinter as tk
@@ -9,13 +7,11 @@ from tkinter import filedialog, messagebox, ttk
 import positional_index
 import retrieval
 
-# The modes shown in the window, and the query type retrieval.run_query expects.
 MODES = {"Term": "term", "Phrase": "phrase", "AND": "and", "AND NOT": "and not"}
 TEXT_FONT = ("Consolas", 10)
 
 
 class RetrievalApp:
-    """One window for dataset import, index building, query entry and results."""
 
     def __init__(self, root):
         self.root = root
@@ -26,7 +22,6 @@ class RetrievalApp:
         root.title("Information Retrieval with PySpark")
         root.geometry("1150x720")
 
-        # Dataset import.
         dataset_row = ttk.Frame(root, padding=(10, 10, 10, 4))
         dataset_row.pack(fill="x")
         ttk.Label(dataset_row, text="Dataset folder:").pack(side="left")
@@ -39,7 +34,6 @@ class RetrievalApp:
         self.status = tk.StringVar(value="Choose a folder of .txt files, then press Build index.")
         ttk.Label(root, textvariable=self.status, padding=(10, 0)).pack(fill="x")
 
-        # Query entry and mode selection.
         query_row = ttk.Frame(root, padding=(10, 8))
         query_row.pack(fill="x")
         ttk.Label(query_row, text="Mode:").pack(side="left")
@@ -64,7 +58,6 @@ class RetrievalApp:
         first_entry.bind("<Return>", lambda event: self.search())
         self.second_entry.bind("<Return>", lambda event: self.search())
 
-        # Results.
         self.tabs = ttk.Notebook(root)
         self.tabs.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         self.results_text = self.add_tab("Search results")
@@ -74,7 +67,6 @@ class RetrievalApp:
         self.mode_changed()
 
     def add_tab(self, title):
-        """Add a read-only text tab with both scrollbars and return its text area."""
         frame = ttk.Frame(self.tabs)
         text = tk.Text(frame, font=TEXT_FONT, wrap="none")
         down = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
@@ -89,7 +81,6 @@ class RetrievalApp:
         return text
 
     def show(self, text, content, select=True):
-        """Replace the content of a text tab and bring the tab to the front."""
         text.configure(state="normal")
         text.delete("1.0", "end")
         text.insert("1.0", content)
@@ -104,7 +95,6 @@ class RetrievalApp:
             self.folder.set(folder)
 
     def mode_changed(self, event=None):
-        """Name the first box after the mode; the second box is only for AND and AND NOT."""
         mode = self.mode.get()
         self.first_label.configure(text={"Term": "Word:", "Phrase": "Phrase:"}.get(mode, "First:"))
         state = "normal" if mode in ["AND", "AND NOT"] else "disabled"
@@ -123,7 +113,6 @@ class RetrievalApp:
         self.root.after(200, self.check_build)
 
     def build_in_background(self, folder):
-        """Run Spark outside the window's thread, so the window keeps responding."""
         try:
             documents, index = positional_index.build_index(folder)
             stats = retrieval.calculate_statistics(index, documents)
@@ -134,7 +123,6 @@ class RetrievalApp:
         self.build_results.put(("done", documents, index, stats))
 
     def check_build(self):
-        """Wait for the background build, then show the index and the tables."""
         try:
             result = self.build_results.get_nowait()
         except queue.Empty:
@@ -143,7 +131,6 @@ class RetrievalApp:
 
         self.build_button.configure(state="normal")
         if result[0] == "failed":
-            # Clear the previous dataset, so nothing on screen belongs to another folder.
             self.index, self.stats = None, None
             for text in [self.results_text, self.index_text, self.tables_text]:
                 self.show(text, "", select=False)

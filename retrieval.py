@@ -1,5 +1,3 @@
-"""Calculate TF-IDF, run the required searches, and accept user queries."""
-
 import json
 import math
 import sys
@@ -9,14 +7,11 @@ FOLDER = Path(__file__).parent
 OUTPUT_FOLDER = FOLDER / "outputs"
 INDEX_FILE = OUTPUT_FOLDER / "positional_index.json"
 DOCUMENTS_FILE = OUTPUT_FOLDER / "documents.json"
-# The assigned phrase queries of the Technology version. Two other phrases
-# can be given on the command line.
 PHRASES = ["machine learning", "data science"]
 QUOTES = "\"'“”‘’"
 
 
 def load_index():
-    """Load the positional index and the document IDs created by positional_index.py."""
     with INDEX_FILE.open("r", encoding="utf-8") as file:
         index = json.load(file)
     with DOCUMENTS_FILE.open("r", encoding="utf-8") as file:
@@ -25,12 +20,10 @@ def load_index():
 
 
 def in_document_order(docs, documents):
-    """Return the given document IDs in the order of the dataset."""
     return [doc for doc in documents if doc in docs]
 
 
 def calculate_statistics(index, documents):
-    """Calculate TF, weighted TF, DF, IDF, TF-IDF and normalized TF-IDF."""
     terms = sorted(index)
     tf, weighted_tf, df, idf, tfidf = {}, {}, {}, {}, {}
 
@@ -50,13 +43,11 @@ def calculate_statistics(index, documents):
         for doc in documents:
             tfidf[term][doc] = weighted_tf[term][doc] * idf[term]
 
-    # Calculate the length of each document's TF-IDF vector.
     lengths = {}
     for doc in documents:
         total = sum(tfidf[term][doc] ** 2 for term in terms)
         lengths[doc] = math.sqrt(total)
 
-    # Normalize every TF-IDF value by its document's vector length.
     normalized = {}
     for term in terms:
         normalized[term] = {}
@@ -78,17 +69,14 @@ def calculate_statistics(index, documents):
 
 
 def find_phrase(index, phrase):
-    """Return documents and starting positions where a phrase occurs."""
     words = phrase.lower().split()
     matches = {}
 
     if not words:
         return matches
 
-    # Only documents that contain the first word can contain the phrase.
     for doc, starts in index.get(words[0], {}).items():
         for start in starts:
-            # Each next word must be exactly one position after the previous word.
             if all(
                 start + offset in index.get(word, {}).get(doc, [])
                 for offset, word in enumerate(words[1:], start=1)
@@ -99,7 +87,6 @@ def find_phrase(index, phrase):
 
 
 def rank_results(matches, query_words, stats):
-    """Calculate query weights, document similarity scores and ranking."""
     query_tf = {}
     for word in query_words:
         query_tf[word] = query_tf.get(word, 0) + 1
@@ -116,7 +103,6 @@ def rank_results(matches, query_words, stats):
         for word, weight in query_tfidf.items()
     }
 
-    # Similarity is the dot product of the normalized query and document vectors.
     scores = {}
     for doc in matches:
         scores[doc] = sum(
@@ -129,17 +115,14 @@ def rank_results(matches, query_words, stats):
 
 
 def quoted(words):
-    """Quote each word, so punctuation attached to a word stays visible."""
     return ", ".join(f'"{word}"' for word in words)
 
 
 def column_width(names, minimum):
-    """Return a column width that fits the longest name with two spaces to spare."""
     return max(minimum, max((len(name) for name in names), default=0) + 2)
 
 
 def add_matrix(lines, title, matrix, terms, documents):
-    """Add one calculation matrix to the report."""
     term_width = column_width(terms, 16)
     width = column_width(documents, 10)
     lines.append("\n" + title)
@@ -151,7 +134,6 @@ def add_matrix(lines, title, matrix, terms, documents):
 
 
 def add_search(lines, title, matches, query_words, stats, phrase_length=0):
-    """Add matches, query weights, similarity scores and ranking to the report."""
     lines.append("\n" + title)
     missing = [word for word in dict.fromkeys(query_words) if word not in stats["idf"]]
     if missing:
@@ -196,7 +178,6 @@ def add_search(lines, title, matches, query_words, stats, phrase_length=0):
 
 
 def add_tables(lines, stats):
-    """Add the TF, DF, IDF, TF-IDF, vector length and normalized TF-IDF tables."""
     documents = stats["documents"]
     terms = stats["terms"]
 
@@ -220,7 +201,6 @@ def add_tables(lines, stats):
 
 
 def build_report(index, stats, phrases):
-    """Prepare the required matrices and the phrase and Boolean query results."""
     documents = stats["documents"]
     lines = [
         "INFORMATION RETRIEVAL RESULTS",
@@ -250,7 +230,6 @@ def build_report(index, stats, phrases):
 
 
 def show_user_search(title, matches, query_words, stats):
-    """Display the result of a search entered by the user."""
     scores, ranking, *_ = rank_results(matches, query_words, stats)
     print("\n" + title)
 
@@ -264,19 +243,11 @@ def show_user_search(title, matches, query_words, stats):
 
 
 def run_query(index, stats, mode, first, second=""):
-    """Run a "term", "phrase", "and" or "and not" query.
-
-    Returns the title, the matching documents and the words used for ranking.
-    For a term or phrase the matching documents come with their starting
-    positions. Raises ValueError with a message for the user when the query
-    cannot run.
-    """
     if mode not in ["term", "phrase", "and", "and not"]:
         raise ValueError(f"Unknown query type: {mode}")
     if mode in ["term", "phrase"]:
         second = ""
 
-    # Quotes around a query, as the requirements write phrases, are not part of it.
     first = first.lower().strip().strip(QUOTES).strip()
     second = second.lower().strip().strip(QUOTES).strip()
     first_words, second_words = first.split(), second.split()
@@ -288,8 +259,6 @@ def run_query(index, stats, mode, first, second=""):
     if mode in ["and", "and not"] and (not first_words or not second_words):
         raise ValueError("Both searches are required.")
 
-    # A word that is not in the dataset matches no document. For AND NOT, an
-    # unknown word on the second side only means nothing is removed.
     must_exist = first_words if mode == "and not" else first_words + second_words
     missing = [word for word in dict.fromkeys(must_exist) if word not in stats["idf"]]
     if missing:
@@ -313,16 +282,13 @@ def run_query(index, stats, mode, first, second=""):
 
 
 def search_menu(index, stats):
-    """Simple menu for term, phrase, AND and AND NOT searches."""
     try:
         menu_loop(index, stats)
     except EOFError:
-        # The input ended (Ctrl+Z, or piped input ran out): leave the menu.
         print()
 
 
 def menu_loop(index, stats):
-    """Ask for queries and show their results until the user chooses Exit."""
     modes = {"1": "term", "2": "phrase", "3": "and", "4": "and not"}
     while True:
         print("\nINFORMATION RETRIEVAL MENU")
@@ -355,7 +321,6 @@ def menu_loop(index, stats):
 
 
 def choose_phrases():
-    """Return the two report phrases given on the command line, or the assigned ones."""
     if len(sys.argv) == 1:
         return PHRASES
     if len(sys.argv) == 3:
@@ -364,8 +329,6 @@ def choose_phrases():
 
 
 def main():
-    # Read and print UTF-8 so document names, words and quotes in any language
-    # work, also when the input or output is a file or a pipe.
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     phrases = choose_phrases()
